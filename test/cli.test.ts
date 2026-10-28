@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -108,5 +108,44 @@ describe("cli", () => {
   it("help and version", () => {
     expect(run(["--help"]).stdout).toMatch(/hooktime run <Tool\|Event>/);
     expect(run(["-v"]).stdout.trim()).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+});
+
+describe("regressions (fresh-install audit)", () => {
+  const empty = () => mkdtempSync(join(tmpdir(), "hooktime-empty-"));
+  it("--budget with no transcripts fails with a clear message; --allow-empty opts out", () => {
+    const dir = empty();
+    const r = run(["--claude-dir", dir, "--budget", "50ms"], dir);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/--budget was given but no hook runs were found.*--allow-empty/);
+    expect(run(["--claude-dir", dir, "--budget", "50ms", "--allow-empty"], dir).status).toBe(0);
+    expect(run(["--claude-dir", dir], dir).status).toBe(0); // no budget: just informative
+    expect(run(["--claude-dir", fixtures, "--since", "1d", "--budget", "50ms"]).status).toBe(1); // data exists but none recent
+  });
+  it("bench --budget with no hook config, or no matching hooks, fails unless --allow-empty", () => {
+    const dir = empty();
+    const a = run(["bench", "--budget", "50ms"], dir);
+    expect(a.status).toBe(1);
+    expect(a.stderr).toMatch(/no hook configuration was found/);
+    expect(run(["bench", "--budget", "50ms", "--allow-empty"], dir).status).toBe(0);
+    const { f } = settings({ Stop: [{ hooks: [{ type: "command", command: "true" }] }] });
+    const b = run(["bench", "-s", f, "-n", "1", "--budget", "50ms"], dir);
+    expect(b.status).toBe(1);
+    expect(b.stderr).toMatch(/no configured hook matched/);
+    expect(run(["bench", "-s", f, "-n", "1", "--budget", "50ms", "--allow-empty"], dir).status).toBe(0);
+  });
+  it("demo works from any directory using the sample shipped in the package", () => {
+    const dir = empty();
+    const r = run(["demo"], dir);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/8 hook runs in 3 session\(s\)/);
+    expect(r.stdout).toMatch(/npm test --silent/);
+    expect(run(["demo", "--budget", "1s"], dir).status).toBe(1);
+    expect(JSON.parse(run(["demo", "--json"], dir).stdout)).toMatchObject({ records: 8 });
+    expect(run(["demo", "x.jsonl"], dir).status).toBe(2);
+  });
+  it("package.json ships the demo data", () => {
+    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { files: string[] };
+    expect(pkg.files).toContain("demo");
   });
 });

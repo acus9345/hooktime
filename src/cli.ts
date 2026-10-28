@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { bench, fmtMs, parseDuration as parseDur, formatReport, HOT_EVENTS, sampleToolInput, type BenchReport } from "./bench.js";
 import { ConfigError, loadHooks, type HookSource } from "./config.js";
 import { doctor, type Finding } from "./doctor.js";
@@ -18,6 +19,7 @@ Usage:
   hooktime run <Tool|Event> [arg]  time one call, e.g.  hooktime run Bash "npm test"
   hooktime lint                    config mistakes + slow patterns (npx per call, catch-all matchers)
   hooktime list                    show the hooks that would be benchmarked
+  hooktime demo                    report on the sample transcripts bundled with the package
 
 Report options:
       --since <when>      7d, 12h, 2w or a date (default 30d; "all" for everything)
@@ -30,7 +32,9 @@ Options:
   -s, --settings <file>   settings.json or hooks.json to use (repeatable; skips discovery)
       --user              also load ~/.claude/settings.json
   -n, --runs <n>          measured runs per call (default 5, plus 1 warm-up)
-  -b, --budget <ms>       exit 1 if any hook (report) / call (bench) p95 exceeds this, e.g. 50ms
+  -b, --budget <ms>       exit 1 if any hook (report) / call (bench) p95 exceeds this, e.g. 50ms;
+                          with no data to judge (no transcripts / no hooks) it also exits 1
+      --allow-empty       with --budget: pass when there is no data
   -e, --event <name>      events to bench (repeatable/comma list; default ${HOT_EVENTS.join(",")})
       --all-events        bench every configured event (Stop, SessionStart... hooks may have side effects)
   -t, --tool <name>       only these tools (repeatable/comma list), e.g. -t Bash,Edit,mcp__github__x
@@ -49,6 +53,7 @@ interface Opts {
   user: boolean;
   runs: number;
   budget?: number;
+  allowEmpty: boolean;
   events: string[];
   allEvents: boolean;
   tools: string[];
@@ -77,7 +82,7 @@ function list(v: string): string[] {
 
 function parseArgs(argv: string[]): Opts {
   const o: Opts = {
-    cmd: "report", here: false, sinceAll: false, top: 15, project: process.cwd(), settings: [], user: false, runs: 5, events: [], allEvents: false, tools: [],
+    cmd: "report", allowEmpty: false, here: false, sinceAll: false, top: 15, project: process.cwd(), settings: [], user: false, runs: 5, events: [], allEvents: false, tools: [],
     timeout: 30_000, json: false, color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR, rest: [],
   };
   const pos: string[] = [];
@@ -125,6 +130,7 @@ function parseArgs(argv: string[]): Opts {
         break;
       }
       case "--here": o.here = true; break;
+      case "--allow-empty": o.allowEmpty = true; break;
       case "--top": {
         const n = Number(val());
         if (!Number.isInteger(n) || n < 1) throw new UsageError("--top must be a positive integer");
@@ -141,10 +147,10 @@ function parseArgs(argv: string[]): Opts {
   }
   if (o.cmd !== "help" && o.cmd !== "version" && pos.length) {
     const c = pos[0]!;
-    if (["report", "bench", "run", "lint", "list"].includes(c)) {
+    if (["report", "bench", "run", "lint", "list", "demo"].includes(c)) {
       o.cmd = c;
       pos.shift();
-    } else throw new UsageError(`unknown command "${c}" (try: report, bench, run, lint, list)`);
+    } else throw new UsageError(`unknown command "${c}" (try: report, bench, run, lint, list, demo)`);
   }
   for (const e of o.events) {
     if (!KNOWN_EVENTS.has(e)) throw new UsageError(`unknown event "${e}"`);
@@ -178,7 +184,16 @@ function jsonTranscript(r: TranscriptReport): unknown {
   return { ...r, overBudget: r.overBudget.map((s) => s.command), stats: r.stats.map((s) => ({ ...s, ...s.timing, timing: undefined })) };
 }
 
-async function cmdReport(o: Opts, out: (s: string) => void): Promise<number> {
+/** With --budget, "no data" must not look like "all hooks are fast" to a CI gate. */
+function emptyGate(o: Opts, what: string, err: (s: string) => void): number {
+  if (o.budget === undefined || o.allowEmpty) return 0;
+  err(`hooktime: --budget was given but ${what}, so there is nothing to check; failing. Pass --allow-empty to accept this.`);
+  return 1;
+}
+
+const DEMO_DIR = fileURLToPath(new URL("../demo/claude", import.meta.url));
+
+async function cmdReport(o: Opts, out: (s: string) => void, err: (s: string) => void): Promise<number> {
   const explicit = o.rest.map((f) => resolve(f));
   const since = o.since ?? (explicit.length || o.sinceAll ? undefined : new Date(Date.now() - 30 * 86400e3));
   const rep = await transcriptReport({
@@ -189,14 +204,15 @@ async function cmdReport(o: Opts, out: (s: string) => void): Promise<number> {
     ...(o.budget !== undefined ? { budgetMs: o.budget } : {}),
   });
   out(o.json ? JSON.stringify(jsonTranscript(rep), null, 2) : formatTranscriptReport(rep, { color: o.color, top: o.top }));
+  if (rep.records === 0) return emptyGate(o, "no hook runs were found in the transcripts", err);
   return rep.overBudget.length ? 1 : 0;
 }
 
-async function cmdBench(o: Opts, out: (s: string) => void): Promise<number> {
+async function cmdBench(o: Opts, out: (s: string) => void, err: (s: string) => void): Promise<number> {
   const sources = load(o);
   if (sources.length === 0) {
     out(o.json ? JSON.stringify({ results: [], sources: [] }) : "hooktime: no hook configuration found (looked for .claude/settings.json, .claude/settings.local.json; use --user or -s)");
-    return 0;
+    return emptyGate(o, "no hook configuration was found", err);
   }
   if (!o.json && process.stderr.isTTY) process.stderr.write(`hooktime: benchmarking ${sources.length} config file(s), ${o.runs} run(s) per call...\n`);
   const rep = await bench({
@@ -204,6 +220,7 @@ async function cmdBench(o: Opts, out: (s: string) => void): Promise<number> {
     ...(o.tools.length ? { tools: o.tools } : {}), ...(o.budget !== undefined ? { budgetMs: o.budget } : {}),
   });
   out(o.json ? JSON.stringify(jsonReport(rep), null, 2) : formatReport(rep, { color: o.color }));
+  if (rep.results.length === 0) return emptyGate(o, "no configured hook matched the benchmarked events and tools", err);
   return rep.overBudget.length ? 1 : 0;
 }
 
@@ -282,8 +299,15 @@ async function main(argv: string[], out: (s: string) => void = (s) => console.lo
       case "run": return await cmdRun(o, out);
       case "lint": return cmdLint(o, out);
       case "list": return cmdList(o, out);
-      case "bench": return await cmdBench(o, out);
-      default: return await cmdReport(o, out);
+      case "bench": return await cmdBench(o, out, err);
+      case "demo": {
+        if (o.rest.length) throw new UsageError("demo takes no file arguments");
+        if (!o.json) out("(demo: sample transcripts bundled with the hooktime package)\n");
+        const d: Opts = { ...o, claudeDir: DEMO_DIR, sinceAll: true };
+        delete d.since;
+        return await cmdReport(d, out, err);
+      }
+      default: return await cmdReport(o, out, err);
     }
   } catch (e) {
     if (e instanceof UsageError || e instanceof ConfigError || e instanceof SyntaxError) {

@@ -1,13 +1,15 @@
 # hooktime
 
-**Find the Claude Code hooks that slow down every tool call.**
+**Find the Claude Code hooks that slow down every tool call.** Unlike [clooks](https://www.npmjs.com/package/@mauribadnights/clooks), a daemon that makes hooks faster without measuring them, hooktime measures each hook's real latency and gates CI on it.
 
 Every `PreToolUse` hook runs, and is waited on, before *every* matching tool call. A guard that runs `node` costs 50 to 100 ms of interpreter startup. A formatter run through `npx` costs 300 ms to 1 s. Across a session of 500 tool calls that adds up to minutes of an agent sitting idle. `hooktime` shows you where the time goes:
 
-Here is the output on this repo's test fixture transcripts. Run it with no arguments to read your own `~/.claude`:
+Here is the output on the sample transcripts that ship with the package (`hooktime demo`). Run it with no arguments to read your own `~/.claude`:
 
 ```console
-$ npx hooktime --claude-dir test/fixtures/claude --since all
+$ npx hooktime demo
+(demo: sample transcripts bundled with the hooktime package)
+
 hooktime: 8 hook runs in 3 session(s), 5.77s spent in hooks
 
 event              hook                                              runs    p50    p95    max   total
@@ -30,11 +32,13 @@ Claude Code already writes a `durationMs` for every hook run into your session t
 | `hooktime bench` | Runs **your current hook config** against sample tool calls (Bash, Read, Edit, Write, Grep, Glob, WebFetch, Agent, MCP tools named in matchers…). It honours matchers, `if` rules, `async`, plugin hooks and deduplication, and reports what each call waits for (the slowest synchronous hook, since hooks run in parallel). It also measures your machine's node/python startup cost so you can see how much of a hook's time is interpreter startup. |
 | `hooktime lint` | Config mistakes that silently disable hooks, plus slow patterns: `npx` / `pnpm dlx` / `bunx` on every call, and synchronous catch-all `PreToolUse` / `PostToolUse` hooks with no matcher or `if`. |
 
-All three support `--budget 50ms` (exit 1 when any p95 is over it) and `--json`, so a repo can gate on it in CI:
+`hooktime` (report) and `bench` support `--budget 50ms` (exit 1 when any p95 is over it), and every command supports `--json`, so a repo can gate on it in CI:
 
 ```yaml
 - run: npx hooktime bench --budget 100ms   # fail the PR that adds a slow hook
 ```
+
+A gate with nothing to check fails too: `--budget` exits 1 with a message when there are no transcripts/hook runs (report) or no configured hooks that match (bench), so a misconfigured CI job can't pass silently. Add `--allow-empty` if "no hooks" is an acceptable state.
 
 ## Install
 
@@ -50,7 +54,9 @@ Node ≥ 18. Zero runtime dependencies.
 hooktime                              # report from transcripts, last 30 days, all projects
 hooktime --here --since 7d            # just this project, last week
 hooktime report path/to/session.jsonl # specific transcripts
-hooktime --budget 200ms               # exit 1 if any hook's p95 is over budget
+hooktime --budget 200ms               # exit 1 if any hook's p95 is over budget (or if there is no data)
+hooktime --budget 200ms --allow-empty # ...but pass when there are no transcripts yet
+hooktime demo                         # the report on bundled sample transcripts
 
 hooktime bench                        # benchmark .claude/settings*.json (+ plugins) in this repo
 hooktime bench --user -n 20           # include ~/.claude/settings.json, 20 runs per call
