@@ -35,10 +35,10 @@ Claude Code already writes a `durationMs` for every hook run into your session t
 `hooktime` (report) and `bench` support `--budget 50ms` (exit 1 when any p95 is over it), and every command supports `--json`, so a repo can gate on it in CI:
 
 ```yaml
-- run: npx hooktime bench --budget 100ms   # fail the PR that adds a slow hook
+- run: npx hooktime bench --budget 100ms --allow-empty   # fail the PR that adds a slow hook; --allow-empty: pass while the repo has no hooks yet
 ```
 
-A gate with nothing to check fails too: `--budget` exits 1 with a message when there are no transcripts/hook runs (report) or no configured hooks that match (bench), so a misconfigured CI job can't pass silently. Add `--allow-empty` if "no hooks" is an acceptable state.
+Without `--allow-empty`, a gate with nothing to check fails: `--budget` exits 1 with a message when there are no transcripts/hook runs (report) or no configured hooks that match (bench), so a misconfigured CI job can't pass silently. The CI line above keeps `--allow-empty` so it also passes in a repo with no hooks yet. Drop it if your repo should always have hooks.
 
 ## Install
 

@@ -111,6 +111,20 @@ describe("cli", () => {
   });
 });
 
+describe("regression (second audit): README CI line works in a repo with no hooks", () => {
+  it("every README `hooktime bench --budget` CI line passes with no hook config", () => {
+    const readme = readFileSync(join(root, "README.md"), "utf8");
+    const ci = [...readme.matchAll(/^- run: npx (hooktime bench [^#\n]*)/gm)].map((m) => m[1]!.trim());
+    expect(ci.length).toBeGreaterThan(0);
+    const dir = mkdtempSync(join(tmpdir(), "hooktime-nohooks-"));
+    for (const line of ci) {
+      expect(line).toContain("--allow-empty");
+      const r = run(line.split(/\s+/).slice(1), dir);
+      expect(r.status, `${line}: ${r.stderr}`).toBe(0);
+    }
+  });
+});
+
 describe("regressions (fresh-install audit)", () => {
   const empty = () => mkdtempSync(join(tmpdir(), "hooktime-empty-"));
   it("--budget with no transcripts fails with a clear message; --allow-empty opts out", () => {
