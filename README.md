@@ -4,16 +4,20 @@
 
 Every `PreToolUse` hook runs, and is waited on, before *every* matching tool call. A guard that runs `node` costs 50 to 100 ms of interpreter startup. A formatter run through `npx` costs 300 ms to 1 s. Across a session of 500 tool calls that adds up to minutes of an agent sitting idle. `hooktime` shows you where the time goes:
 
+Here is the output on this repo's test fixture transcripts. Run it with no arguments to read your own `~/.claude`:
+
 ```console
-$ npx hooktime
-hooktime: 1,482 hook runs in 37 session(s) since 2026-09-29, 9.6m spent in hooks
+$ npx hooktime --claude-dir test/fixtures/claude --since all
+hooktime: 8 hook runs in 3 session(s), 5.77s spent in hooks
 
 event              hook                                              runs    p50    p95    max   total
-PostToolUse        npx prettier --write "$CLAUDE_FILE"                 311  812ms   1.40s  2.91s   4.4m  3 non-zero exit
-PreToolUse         node "$CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs"  944   96ms  140ms  611ms   1.6m
-Stop               npm test --silent                                    41   4.2s   9.8s  12.1s   2.9m
-...
-Biggest cost: npx prettier --write "$CLAUDE_FILE" on PostToolUse: 4.4m over 311 runs (812ms median).
+Stop               npm test --silent                                    1  4.20s  4.20s  4.20s   4.20s
+PostToolUse        npx prettier --write "$FILE"                         1  900ms  900ms  900ms   900ms  1 non-zero exit
+PreToolUse         node "$CLAUDE_PROJECT_DIR/.claude/hooks/guard...     4  150ms  180ms  180ms   630ms
+UserPromptSubmit   ./inject.sh                                          1   30ms   30ms   30ms    30ms
+SessionStart       cat .claude/context.md                               1   12ms   12ms   12ms    12ms
+
+Biggest cost: npm test --silent on Stop: 4.20s over 1 runs (4.20s median).
 ```
 
 ## Why it's new
