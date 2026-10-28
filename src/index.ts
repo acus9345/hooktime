@@ -1,0 +1,13 @@
+export { loadHooks, loadFile, normalizeHooks, ConfigError } from "./config.js";
+export type { HookHandler, MatcherGroup, HooksConfig, HookSource, LoadOptions } from "./config.js";
+export { simulate, buildPayload, parseHookStdout, validateOutput, handlerLabel } from "./simulate.js";
+export type { Decision, Outcome, HandlerRun, SimulationResult, SimulateOptions } from "./simulate.js";
+export { doctor, suggest, BUILTIN_TOOLS } from "./doctor.js";
+export type { Finding, Severity } from "./doctor.js";
+export { matcherMatches, classifyMatcher, matchValueFor, KNOWN_EVENTS, TOOL_EVENTS } from "./events.js";
+export { evaluateIf, bashPatternMatches, filePatternMatches, parseRule } from "./rules.js";
+export { splitBash } from "./shell.js";
+export { bench, formatReport, summarize, scenarios, sampleToolInput, measureBaseline, mcpToolsFromMatchers, interpreterOf, parseDuration, fmtMs, HOT_EVENTS, SAMPLE_TOOLS } from "./bench.js";
+export type { BenchOptions, BenchReport, ScenarioResult, HandlerTiming, Summary, Baseline, Scenario, FormatOptions } from "./bench.js";
+export { transcriptReport, formatTranscriptReport, findTranscripts, readTranscript, recordsFromEntry, aggregate, projectSlug, claudeDir, parseSince } from "./transcripts.js";
+export type { HookRecord, HookStat, TranscriptReport, ReportOptions, FindOptions } from "./transcripts.js";
