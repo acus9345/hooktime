@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   aggregate, claudeDir, findTranscripts, formatTranscriptReport, parseSince, projectSlug, readTranscript, recordsFromEntry, transcriptReport,
@@ -6,21 +6,26 @@ import {
 
 const root = join(__dirname, "fixtures", "claude");
 const guard = 'node "$CLAUDE_PROJECT_DIR/.claude/hooks/guard.mjs"';
+// The fixture projects are POSIX paths; on Windows resolve() gives them a drive letter, so their slugs differ.
+const posix = process.platform !== "win32";
 
 describe("paths", () => {
-  it("slugs project dirs like Claude Code", () => {
+  it.runIf(posix)("slugs project dirs like Claude Code", () => {
     expect(projectSlug("/home/dev/my.app_2")).toBe("-home-dev-my-app-2");
   });
+  it.runIf(!posix)("slugs Windows project dirs like Claude Code", () => {
+    expect(projectSlug("C:\\Users\\dev\\my.app_2")).toBe("C--Users-dev-my-app-2");
+  });
   it("honours CLAUDE_CONFIG_DIR", () => {
-    expect(claudeDir({ CLAUDE_CONFIG_DIR: "/x/y" })).toBe("/x/y");
+    expect(claudeDir({ CLAUDE_CONFIG_DIR: "/x/y" })).toBe(resolve("/x/y"));
     expect(claudeDir({})).toMatch(/\.claude$/);
   });
   it("finds transcripts recursively, per project, and handles a missing root", () => {
     const all = findTranscripts({ root });
-    expect(all.map((f) => f.slice(root.length))).toEqual([
+    expect(all.map((f) => f.slice(root.length).replace(/\\/g, "/"))).toEqual([
       "/projects/-home-dev-app/s1.jsonl", "/projects/-home-dev-app/s1/subagents/agent-a1.jsonl", "/projects/-home-dev-app/s2.jsonl", "/projects/-home-dev-other/s0.jsonl",
     ]);
-    expect(findTranscripts({ root, project: "/home/dev/other" })).toHaveLength(1);
+    if (posix) expect(findTranscripts({ root, project: "/home/dev/other" })).toHaveLength(1);
     expect(findTranscripts({ root, project: "/nope" })).toEqual([]);
     expect(findTranscripts({ root: "/definitely/missing" })).toEqual([]);
     expect(findTranscripts({ root, sinceMs: Date.now() + 86400e3 })).toEqual([]);
@@ -74,6 +79,7 @@ describe("aggregate / report", () => {
     const rep = await transcriptReport({ root, since: new Date("2026-10-21T00:00:00Z") });
     expect(rep.records).toBe(1);
     expect(rep.stats[0]!.timing.p50).toBe(160);
+    if (!posix) return;
     const other = await transcriptReport({ root, project: "/home/dev/other" });
     expect(other.stats.map((s) => s.event)).toEqual(["UserPromptSubmit"]);
   });

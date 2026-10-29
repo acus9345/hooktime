@@ -17,7 +17,7 @@ const settings = (hooks: unknown) => {
 };
 
 beforeAll(() => {
-  execFileSync("npx", ["tsc", "-p", "tsconfig.build.json"], { cwd: root, stdio: "inherit" });
+  execFileSync(process.execPath, [join(root, "node_modules", "typescript", "bin", "tsc"), "-p", "tsconfig.build.json"], { cwd: root, stdio: "inherit" });
 });
 
 describe("cli", () => {
@@ -103,6 +103,7 @@ describe("cli", () => {
     expect(run(["--claude-dir", fixtures]).stdout).toMatch(/no hook timings found|hook runs/);
     const f = join(fixtures, "projects", "-home-dev-other", "s0.jsonl");
     expect(run(["report", f]).stdout).toMatch(/1 hook runs in 1 session/);
+    if (process.platform === "win32") return; // the fixture project is a POSIX path
     expect(run(["--claude-dir", fixtures, "--since", "all", "--here", "-p", "/home/dev/other"]).stdout).toMatch(/UserPromptSubmit\s+\.\/inject\.sh/);
   });
   it("help and version", () => {

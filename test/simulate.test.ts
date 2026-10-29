@@ -121,7 +121,8 @@ describe("execution", () => {
     expect(payload).toMatchObject({ hook_event_name: "UserPromptSubmit", prompt: "hi there", cwd: dir, session_id: expect.any(String) });
     expect(ctx).toContain(`dir=${dir}`);
   });
-  it("runs exec form with placeholder substitution and plugin env", async () => {
+  // Windows cannot exec a #!/bin/sh script directly
+  it.skipIf(process.platform === "win32")("runs exec form with placeholder substitution and plugin env", async () => {
     const plugin = join(dir, "plug");
     mkdirSync(join(plugin, "hooks"), { recursive: true });
     const script = join(plugin, "hooks", "say.sh");
