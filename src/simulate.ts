@@ -168,10 +168,14 @@ function execute(h: HookHandler, stdin: string, cwd: string, env: Record<string,
       timedOut = true;
       try {
         if (child.pid !== undefined && process.platform !== "win32") process.kill(-child.pid, "SIGKILL");
+        // Windows has no process groups: killing bash alone leaves its children holding the pipes open
+        else if (child.pid !== undefined) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
         else child.kill("SIGKILL");
       } catch {
         child.kill("SIGKILL");
       }
+      // if a grandchild escaped the kill and still holds stdout, report the timeout anyway
+      setTimeout(() => finish({ exitCode: null, stdout, stderr, timedOut: true }), 1000).unref();
     }, timeoutMs);
     child.stdout.setEncoding("utf8").on("data", (d: string) => (stdout += d));
     child.stderr.setEncoding("utf8").on("data", (d: string) => (stderr += d));
