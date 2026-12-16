@@ -76,6 +76,21 @@ export function scriptPath(h: HookHandler, vars: Record<string, string>): { path
   return { path: sub, viaInterpreter };
 }
 
+const hasUnquotedClaudeVar = (cmd: string): boolean => {
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i]!;
+    if (ch === "\\" && !inSingle) { i++; continue; }
+    if (ch === "'" && !inDouble) { inSingle = !inSingle; continue; }
+    if (ch === '"' && !inSingle) { inDouble = !inDouble; continue; }
+    if (ch === "$" && !inDouble && /^\$\{?CLAUDE_(?:PLUGIN_ROOT|PROJECT_DIR)\}?(?![A-Za-z0-9_])/.test(cmd.slice(i))) {
+      return true;
+    }
+  }
+  return false;
+};
+
 export function doctor(sources: HookSource[], projectDir = process.cwd()): Finding[] {
   const out: Finding[] = [];
   const seen = new Map<string, string>();
@@ -118,7 +133,7 @@ export function doctor(sources: HookSource[], projectDir = process.cwd()): Findi
         g.hooks.forEach((h, hi) => {
           const hat = `${at}.hooks[${hi}]`;
           const label = h.command ?? h.type;
-          const key = JSON.stringify([event, m ?? "", h.type, h.command, h.args, h.if, src.scope === "plugin" ? src.file : ""]);
+          const key = JSON.stringify([event, m ?? "", h.type, h.command, h.url, h.args, h.if, src.scope === "plugin" ? src.file : ""]);
           const prev = seen.get(key);
           if (prev) add("info", "duplicate", hat, `same handler as ${prev}; Claude Code runs it once`);
           else seen.set(key, `${src.file} ${hat}`);
@@ -128,7 +143,7 @@ export function doctor(sources: HookSource[], projectDir = process.cwd()): Findi
             if (Array.isArray(h.args) && typeof h.command === "string" && /\s/.test(h.command.trim())) {
               add("error", "exec-form-spaces", hat, `"args" is set so "command" is run as an executable path with no shell, but it contains spaces: "${h.command}"`);
             }
-            if (!Array.isArray(h.args) && typeof h.command === "string" && /\$\{CLAUDE_(PLUGIN_ROOT|PROJECT_DIR)\}|\$CLAUDE_(PLUGIN_ROOT|PROJECT_DIR)/.test(h.command) && !/"\$\{?CLAUDE_/.test(h.command)) {
+            if (!Array.isArray(h.args) && typeof h.command === "string" && hasUnquotedClaudeVar(h.command)) {
               add("warning", "unquoted-path", hat, `unquoted path variable in shell-form command; paths with spaces will break — quote it or use "args"`);
             }
             if (typeof h.command === "string" && /(^|[\s;&|(])(npx|pnpm dlx|bunx|yarn dlx)\s/.test(h.command)) {
@@ -154,7 +169,7 @@ export function doctor(sources: HookSource[], projectDir = process.cwd()): Findi
             if (!TOOL_EVENTS.has(event)) add("error", "if-non-tool", hat, `"if" is only evaluated on tool events; on ${event} this handler never runs`);
             else if (typeof h.if !== "string" || !parseRule(h.if)) add("error", "bad-if", hat, `"if" must be a permission rule like "Bash(git *)"`);
           }
-          if (h.timeout !== undefined && (typeof h.timeout !== "number" || !(h.timeout > 0))) add("error", "bad-timeout", hat, `timeout must be a positive number of seconds`);
+          if (h.timeout !== undefined && (typeof h.timeout !== "number" || !Number.isFinite(h.timeout) || h.timeout <= 0)) add("error", "bad-timeout", hat, `timeout must be a positive number of seconds`);
           if (typeof h.timeout === "number" && h.timeout > 1000) add("info", "timeout-ms", hat, `timeout is in seconds; ${h.timeout}s is over 16 minutes (did you mean ms?)`);
           if (h.onFailure !== undefined && h.onFailure !== "block" && h.onFailure !== "continue") add("error", "bad-onfailure", hat, `onFailure must be "block" or "continue"`);
           if (h.once !== undefined && src.scope !== "inline") add("warning", "once-ignored", hat, `"once" is only honored in skill frontmatter; ignored in settings files`);

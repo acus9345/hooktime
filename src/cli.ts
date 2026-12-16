@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bench, fmtMs, parseDuration as parseDur, formatReport, HOT_EVENTS, sampleToolInput, type BenchReport } from "./bench.js";
@@ -116,7 +116,12 @@ function parseArgs(argv: string[]): Opts {
       case "-e": case "--event": o.events.push(...list(val())); break;
       case "--all-events": o.allEvents = true; break;
       case "-t": case "--tool": o.tools.push(...list(val())); break;
-      case "--timeout": o.timeout = parseDuration(val()); break;
+      case "--timeout": {
+        const t = parseDuration(val());
+        if (t <= 0) throw new UsageError("--timeout must be greater than 0");
+        o.timeout = t;
+        break;
+      }
       case "--json": o.json = true; break;
       case "--since": {
         const v = val();
@@ -195,6 +200,9 @@ const DEMO_DIR = fileURLToPath(new URL("../demo/claude", import.meta.url));
 
 async function cmdReport(o: Opts, out: (s: string) => void, err: (s: string) => void): Promise<number> {
   const explicit = o.rest.map((f) => resolve(f));
+  for (const f of explicit) {
+    if (!existsSync(f)) throw new UsageError(`transcript file not found: ${f}`);
+  }
   const since = o.since ?? (explicit.length || o.sinceAll ? undefined : new Date(Date.now() - 30 * 86400e3));
   const rep = await transcriptReport({
     root: o.claudeDir ?? claudeDir(),
@@ -232,7 +240,17 @@ async function cmdRun(o: Opts, out: (s: string) => void): Promise<number> {
   let input: Record<string, unknown>;
   if (KNOWN_EVENTS.has(target)) {
     event = target;
-    input = target === "UserPromptSubmit" ? { prompt: arg ?? "hello" } : arg ? (JSON.parse(arg) as Record<string, unknown>) : {};
+    if (target === "UserPromptSubmit") {
+      input = { prompt: arg ?? "hello" };
+    } else if (arg) {
+      const parsed: unknown = JSON.parse(arg);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new UsageError(`${target} JSON input must be an object`);
+      }
+      input = parsed as Record<string, unknown>;
+    } else {
+      input = {};
+    }
     if (TOOL_EVENTS.has(target) && !("tool_name" in input)) throw new UsageError(`${target} needs a JSON input with tool_name, or use: hooktime run <Tool> [arg]`);
   } else {
     const ev = o.events[0];

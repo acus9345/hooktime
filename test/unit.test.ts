@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { splitBash } from "../src/shell.js";
 import { bashPatternMatches, evaluateIf, filePatternMatches, globToRegExp, parseRule } from "../src/rules.js";
 import { classifyMatcher, matchValueFor, matcherMatches } from "../src/events.js";
+import { doctor } from "../src/doctor.js";
 
 describe("splitBash", () => {
   it("splits on separators", () => {
@@ -114,5 +115,64 @@ describe("matchers", () => {
     expect(matchValueFor("SessionStart", { source: "resume" })).toBe("resume");
     expect(matchValueFor("Notification", { notification_type: "idle_prompt" })).toBe("idle_prompt");
     expect(matcherMatches("SessionStart", "startup|resume", "clear")).toBe(false);
+  });
+});
+
+describe("doctor", () => {
+  it("does not flag http hooks with different URLs as duplicates", () => {
+    const findings = doctor([{
+      file: "settings.json",
+      scope: "project",
+      hooks: {
+        PostToolUse: [{
+          matcher: "Edit",
+          hooks: [
+            { type: "http", url: "https://a.example.com/hook" } as never,
+            { type: "http", url: "https://b.example.com/hook" } as never,
+          ],
+        }],
+      },
+    }]);
+    expect(findings.some((f) => f.code === "duplicate")).toBe(false);
+  });
+
+  it("flags non-finite timeouts", () => {
+    const findings = doctor([{
+      file: "settings.json",
+      scope: "project",
+      hooks: {
+        Stop: [{ hooks: [{ type: "command", command: "true", timeout: Infinity }] }],
+      },
+    }]);
+    expect(findings.some((f) => f.code === "bad-timeout")).toBe(true);
+  });
+
+  it("detects unquoted or single-quoted CLAUDE_PROJECT_DIR even when another is quoted", () => {
+    const mixed = doctor([{
+      file: "settings.json",
+      scope: "project",
+      hooks: {
+        Stop: [{ hooks: [{ type: "command", command: 'echo "$CLAUDE_PROJECT_DIR" $CLAUDE_PROJECT_DIR/extra' }] }],
+      },
+    }]);
+    expect(mixed.some((f) => f.code === "unquoted-path")).toBe(true);
+
+    const singleQuoted = doctor([{
+      file: "settings.json",
+      scope: "project",
+      hooks: {
+        Stop: [{ hooks: [{ type: "command", command: "node '$CLAUDE_PROJECT_DIR/a.js'" }] }],
+      },
+    }]);
+    expect(singleQuoted.some((f) => f.code === "unquoted-path")).toBe(true);
+
+    const properlyQuoted = doctor([{
+      file: "settings.json",
+      scope: "project",
+      hooks: {
+        Stop: [{ hooks: [{ type: "command", command: 'echo "$CLAUDE_PROJECT_DIR"' }] }],
+      },
+    }]);
+    expect(properlyQuoted.some((f) => f.code === "unquoted-path")).toBe(false);
   });
 });

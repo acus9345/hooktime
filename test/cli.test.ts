@@ -84,6 +84,10 @@ describe("cli", () => {
     [["bench", "-s", "/nonexistent/settings.json"], /./],
     [["--since", "soon"], /invalid --since/],
     [["--top", "0"], /--top must be/],
+    [["--timeout", "0"], /--timeout must be/],
+    [["report", "/nonexistent/transcript.jsonl"], /transcript file not found/],
+    [["run", "PreToolUse", "null"], /JSON input must be an object/],
+    [["run", "PreToolUse", "[]"], /JSON input must be an object/],
   ])("usage error %j", (args, re) => {
     const r = run(args, example);
     expect(r.status).toBe(2);
