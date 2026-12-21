@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        node: [18, 22]
+        node: [22, 24]
     steps:
       # keep LF on Windows so shell-script fixtures and examples still run
       - run: git config --global core.autocrlf false
