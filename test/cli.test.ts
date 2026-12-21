@@ -28,7 +28,7 @@ describe("cli", () => {
     expect(r.stdout).toMatch(/Slowest: PreToolUse Bash/);
     expect(r.stdout).toMatch(/over the 120ms p95 budget/);
     expect(r.status).toBe(1);
-  });
+  }, 30_000); // spawns every example hook twice: slow on Windows runners
   it("passes a generous budget, with JSON output", () => {
     const r = run(["bench", "-n", "1", "-b", "5s", "--json", "-t", "Bash,Edit"], example);
     expect(r.status).toBe(0);

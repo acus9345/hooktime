@@ -117,13 +117,14 @@ describe("bench", () => {
     expect(rep.untouched.PreToolUse).toEqual(["Bash"]);
   });
   it("applies the budget to p95 and counts errors", async () => {
-    const sources = [src({ PreToolUse: [{ matcher: "Bash", hooks: [cmd("sleep 0.06; exit 1")] }], UserPromptSubmit: [{ hooks: [cmd("true")] }] })];
-    const rep = await bench({ sources, projectDir: proj, runs: 2, tools: ["Bash"], budgetMs: 40 });
+    // budget well above a bare shell spawn: Git Bash on Windows runners takes 50-150ms just to run `true`
+    const sources = [src({ PreToolUse: [{ matcher: "Bash", hooks: [cmd("sleep 0.8; exit 1")] }], UserPromptSubmit: [{ hooks: [cmd("true")] }] })];
+    const rep = await bench({ sources, projectDir: proj, runs: 2, tools: ["Bash"], budgetMs: 400 });
     expect(rep.overBudget.map((r) => r.label)).toEqual(["PreToolUse Bash"]);
     expect(rep.results.find((r) => r.label === "UserPromptSubmit")?.overBudget).toBe(false);
     expect(rep.results[0]!.handlers[0]!.errors).toBe(2);
-    expect(formatReport(rep)).toMatch(/1 call type\(s\) over the 40ms p95 budget/);
-  });
+    expect(formatReport(rep)).toMatch(/1 call type\(s\) over the 400ms p95 budget/);
+  }, 20_000);
   it("merges tools that ran the same hooks", async () => {
     const sources = [src({ PreToolUse: [{ hooks: [cmd("true")] }] })];
     const rep = await bench({ sources, projectDir: proj, runs: 1, tools: ["Read", "Edit", "Write", "Grep", "Glob"] });
