@@ -1,6 +1,6 @@
 {
   "name": "hooktime",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Find the Claude Code hooks that slow down every tool call: per-hook p50/p95 from your real session transcripts (zero config), a live benchmark of your hook config, perf lints, and a CI latency budget.",
   "keywords": [
     "claude-code",
@@ -34,7 +34,7 @@
     }
   },
   "bin": {
-    "hooktime": "./dist/cli.js"
+    "hooktime": "dist/cli.js"
   },
   "files": [
     "dist",
