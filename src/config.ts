@@ -37,7 +37,7 @@ export interface LoadOptions {
   projectDir?: string;
   /** Explicit settings / hooks.json files. When given, discovery is skipped. */
   files?: string[];
-  /** Also include ~/.claude/settings.json. Default false (tests should be hermetic). */
+  /** Also include ~/.claude/settings.json (or the one in $CLAUDE_CONFIG_DIR). Default false (tests should be hermetic). */
   includeUser?: boolean;
 }
 
@@ -100,7 +100,7 @@ export function loadHooks(opts: LoadOptions = {}): HookSource[] {
   const projectDir = resolve(opts.projectDir ?? process.cwd());
   if (opts.files && opts.files.length > 0) return opts.files.map((f) => loadFile(resolve(projectDir, f)));
   const candidates: [string, string][] = [];
-  if (opts.includeUser) candidates.push([join(homedir(), ".claude", "settings.json"), "user"]);
+  if (opts.includeUser) candidates.push([join(process.env.CLAUDE_CONFIG_DIR ? resolve(process.env.CLAUDE_CONFIG_DIR) : join(homedir(), ".claude"), "settings.json"), "user"]);
   candidates.push([join(projectDir, ".claude", "settings.json"), "project"]);
   candidates.push([join(projectDir, ".claude", "settings.local.json"), "local"]);
   const plugin = join(projectDir, "hooks", "hooks.json");

@@ -155,7 +155,7 @@ function parseArgs(argv: string[]): Opts {
     if (["report", "bench", "run", "lint", "list", "demo"].includes(c)) {
       o.cmd = c;
       pos.shift();
-    } else throw new UsageError(`unknown command "${c}" (try: report, bench, run, lint, list, demo)`);
+    } else if (!c.endsWith(".jsonl")) throw new UsageError(`unknown command "${c}" (try: report, bench, run, lint, list, demo)`);
   }
   for (const e of o.events) {
     if (!KNOWN_EVENTS.has(e)) throw new UsageError(`unknown event "${e}"`);

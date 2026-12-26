@@ -38,6 +38,26 @@ describe("cli", () => {
     expect(j.results.map((x) => x.label).sort()).toEqual(["PostToolUse Edit", "PreToolUse Bash", "PreToolUse Edit", "UserPromptSubmit"]);
     expect(j.results.find((x) => x.label === "PreToolUse Bash")!.hooks[0]!.p50).toBeGreaterThan(100);
   });
+  it("runs hooks with Git Bash when no usable bash is on PATH", () => {
+    if (process.platform !== "win32") return;
+    const git = execFileSync("where.exe", ["git"], { encoding: "utf8" }).split(/\r?\n/)[0]!;
+    const { f } = settings({ PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo no >&2; exit 2" }] }] });
+    const r = spawnSync(process.execPath, [cli, "run", "Bash", "ls", "-s", f], {
+      encoding: "utf8", env: { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, ProgramFiles: process.env.ProgramFiles, PATH: join(git, "..") },
+    });
+    expect(r.stdout).toMatch(/→ deny/);
+  }, 30_000);
+  it("reports on a transcript file without the report command", () => {
+    const file = join(fixtures, "projects", "-home-dev-app", "s1.jsonl");
+    expect(run([file]).stdout).toBe(run(["report", file]).stdout);
+    expect(run([file]).status).toBe(0);
+  });
+  it("--user reads settings from CLAUDE_CONFIG_DIR", () => {
+    const { d, f } = settings({ Stop: [{ hooks: [{ type: "command", command: "echo from-config-dir" }] }] });
+    const r = spawnSync(process.execPath, [cli, "list", "--user"], { cwd: d, encoding: "utf8", env: { ...process.env, CLAUDE_CONFIG_DIR: d } });
+    expect(r.stdout).toContain(f);
+    expect(r.stdout).toContain("from-config-dir");
+  });
   it("--event limits events", () => {
     const r = run(["bench", "-n", "1", "-e", "UserPromptSubmit", "--json"], example);
     expect((JSON.parse(r.stdout) as { results: unknown[] }).results).toHaveLength(1);

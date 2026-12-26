@@ -136,6 +136,17 @@ describe("doctor", () => {
     expect(findings.some((f) => f.code === "duplicate")).toBe(false);
   });
 
+  it("finds the script behind quoted variables and before shell operators", () => {
+    const codes = (command: string) =>
+      doctor([{ file: "settings.json", scope: "project", hooks: { Stop: [{ hooks: [{ type: "command", command }] }] } }], process.cwd())
+        .filter((f) => f.code === "missing-script").length;
+    expect(codes('"$CLAUDE_PROJECT_DIR"/.claude/hooks/missing.sh')).toBe(1);
+    expect(codes('node "$CLAUDE_PROJECT_DIR"/missing.mjs --flag')).toBe(1);
+    expect(codes('node "$CLAUDE_PROJECT_DIR"/eslint.config.js')).toBe(0);
+    expect(codes("node ./eslint.config.js; echo done")).toBe(0);
+    expect(codes("node ./eslint.config.js|cat")).toBe(0);
+  });
+
   it("flags non-finite timeouts", () => {
     const findings = doctor([{
       file: "settings.json",

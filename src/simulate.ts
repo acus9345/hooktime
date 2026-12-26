@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { HookHandler, HookSource } from "./config.js";
@@ -75,8 +75,22 @@ export interface SimulateOptions {
 
 const PRECEDENCE: Decision[] = ["deny", "block", "defer", "ask", "allow"];
 
+/**
+ * Git Bash, which Claude Code runs hooks with on Windows. Git for Windows doesn't add it to PATH,
+ * and a `bash` that is on PATH is usually the WSL launcher.
+ */
+function gitBash(): string | undefined {
+  const execPath = spawnSync("git", ["--exec-path"], { encoding: "utf8", windowsHide: true }).stdout?.trim();
+  return [
+    process.env.CLAUDE_CODE_GIT_BASH_PATH,
+    execPath && resolve(execPath, "../../../bin/bash.exe"), // <git>/mingw64/libexec/git-core
+    process.env.ProgramFiles && join(process.env.ProgramFiles, "Git", "bin", "bash.exe"),
+  ].find((p) => p && existsSync(p)) || undefined;
+}
+
 let bashPath: string | null | undefined;
 function defaultShell(): string {
+  if (bashPath === undefined && process.platform === "win32") bashPath = gitBash();
   if (bashPath === undefined) {
     const r = spawnSync("bash", ["-c", "true"], { stdio: "ignore" });
     bashPath = r.status === 0 ? "bash" : null;

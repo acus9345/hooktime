@@ -57,10 +57,11 @@ export function scriptPath(h: HookHandler, vars: Record<string, string>): { path
   if (Array.isArray(h.args)) words = [h.command ?? "", ...h.args.map(String)];
   else {
     words = [];
-    const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+    // One word may join quoted and plain parts: "$CLAUDE_PROJECT_DIR"/.claude/hooks/x.sh
+    const re = /\s*((?:"[^"]*"|'[^']*'|[^\s"';|&<>()])+)/y;
     const cmd = h.command ?? "";
     let m: RegExpExecArray | null;
-    while ((m = re.exec(cmd)) && words.length < 2) words.push(m[1] ?? m[2] ?? m[3] ?? "");
+    while (words.length < 2 && (m = re.exec(cmd))) words.push(m[1]!.replace(/"([^"]*)"|'([^']*)'/g, (_, d?: string, s?: string) => d ?? s ?? ""));
   }
   let first = words[0];
   let viaInterpreter = false;
